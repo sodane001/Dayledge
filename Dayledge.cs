@@ -289,9 +289,7 @@ internal sealed partial class Dayledge : Window
     internal Dayledge(EntryStore store)
     {
         this.store = store;
-        try { miniOnLeft = File.Exists(store.MiniSidePath) && File.ReadAllText(store.MiniSidePath) == "Left"; }
-        catch (IOException) { miniOnLeft = false; }
-        catch (UnauthorizedAccessException) { miniOnLeft = false; }
+        miniOnLeft = MiniStartsOnLeft(store.MiniSidePath);
         settings = AppSettings.Load(store.FolderPath);
         try { entries = store.Load(); }
         catch (Exception error)
@@ -824,6 +822,17 @@ internal sealed partial class Dayledge : Window
     private static extern bool UnhookWinEvent(IntPtr hook);
 
     private bool miniOnLeft;
+
+    /// <summary>
+    /// The taskbar strip starts on the left until a side is chosen (2.4.2; before, it started on the right).
+    /// A side chosen before, saved in mini-side.txt, stays as it is.
+    /// </summary>
+    internal static bool MiniStartsOnLeft(string sidePath)
+    {
+        try { return !File.Exists(sidePath) || File.ReadAllText(sidePath).Trim() != "Right"; }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return true; }
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct BarRect { public int Left, Top, Right, Bottom; }

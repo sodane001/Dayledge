@@ -246,7 +246,7 @@ internal static class SyncTest
         var folder = Path.GetDirectoryName((string)typeof(EntryStore).GetField("path", Any).GetValue(Get(d, "store")));
         var keepSettings = Get(d, "settings"); var keepLeft = Get(d, "miniOnLeft");
         if (File.Exists(AppSettings.PathIn(folder))) File.Delete(AppSettings.PathIn(folder));
-        Set(d, "settings", new AppSettings());
+        Set(d, "settings", new AppSettings()); Set(d, "miniOnLeft", true);
         d.StartGuide(); var t = WinTexts(d);
         Check(t.Contains("Dayledge へようこそ") && t.Contains("1 / 5") && t.Contains("スキップ") && !t.Contains("戻る") && !t.Contains("Google 連携") , "guide: welcome page fills the window");
         GuideShot(d, shots + "\\guide-1.png");
@@ -254,19 +254,27 @@ internal static class SyncTest
         Check(t.Contains("タスクバーの表示") && t.Contains("2 / 5") && t.Contains("いつも表示します。") && t.Contains("戻る"), "guide: taskbar page, always by default");
         GuideShot(d, shots + "\\guide-2.png");
         Press(d, "表示するとき 表示しない"); t = WinTexts(d); Check(t.Contains("タスクバーには表示しません。"), "guide: preview follows the choice");
-        Press(d, "表示するとき 最小化したとき"); Press(d, "表示する位置 左側"); Press(d, "全画面表示のとき 隠さない");
-        Check(!File.Exists(AppSettings.PathIn(folder)) && !(bool)Get(d, "miniOnLeft"), "guide: nothing saved before finishing");
+        // 2.4.2: the strip starts on the left, so the guide shows the left side chosen; pick the right one.
+        var guideState = Get(d, "guide");
+        Check((bool)guideState.GetType().GetField("Left").GetValue(guideState), "guide: left side by default");
+        Press(d, "表示するとき 最小化したとき"); Press(d, "表示する位置 右側"); Press(d, "全画面表示のとき 隠さない");
+        Check(!File.Exists(AppSettings.PathIn(folder)) && (bool)Get(d, "miniOnLeft"), "guide: nothing saved before finishing");
         typeof(Dayledge).GetMethod("Draw", Any).Invoke(d, null); t = WinTexts(d); Check(t.Contains("2 / 5"), "guide: stays on redraw");
         Press(d, "次へ"); t = WinTexts(d);
         Check(t.Contains("起動と終了") && t.Contains("3 / 5"), "guide: start and close page");
         Press(d, "閉じるボタン（×） 終了する");
         Press(d, "戻る"); t = WinTexts(d); Check(t.Contains("2 / 5") && t.Contains("Dayledge を最小化している間だけ表示します。"), "guide: back keeps choices");
         Press(d, "次へ"); Press(d, "次へ"); t = WinTexts(d); Check(t.Contains("4 / 5") && t.Contains("起きる・寝る時刻"), "guide: wake and sleep page, none by default"); Press(d, "次へ"); t = WinTexts(d);
-        Check(t.Contains("準備ができました") && t.Contains("最小化したとき・左側") && t.Contains("隠さない") && t.Contains("終了する") && !t.Contains("スキップ") && t.Contains("設定しない"), "guide: summary");
+        Check(t.Contains("準備ができました") && t.Contains("最小化したとき・右側") && t.Contains("隠さない") && t.Contains("終了する") && !t.Contains("スキップ") && t.Contains("設定しない"), "guide: summary");
         GuideShot(d, shots + "\\guide-4.png");
         Press(d, "始める");
         var saved = AppSettings.Load(folder);
-        Check(File.Exists(AppSettings.PathIn(folder)) && saved.TaskbarMode == 0 && saved.KeepOnFullscreen && saved.QuitOnClose && (bool)Get(d, "miniOnLeft"), "guide: choices saved on finish");
+        Check(File.Exists(AppSettings.PathIn(folder)) && saved.TaskbarMode == 0 && saved.KeepOnFullscreen && saved.QuitOnClose && !(bool)Get(d, "miniOnLeft"), "guide: choices saved on finish");
+        // The side file: none or "Left" starts on the left, "Right" stays on the right (2.4.2).
+        var sideFile = (string)typeof(EntryStore).GetProperty("MiniSidePath", Any).GetValue(Get(d, "store"));
+        Check(File.Exists(sideFile) && File.ReadAllText(sideFile) == "Right" && !Dayledge.MiniStartsOnLeft(sideFile), "strip side: right stays right");
+        File.WriteAllText(sideFile, "Left"); Check(Dayledge.MiniStartsOnLeft(sideFile), "strip side: left stays left");
+        File.Delete(sideFile); Check(Dayledge.MiniStartsOnLeft(sideFile), "strip side: left when never chosen");
         t = WinTexts(d); Check(Get(d, "guide") == null && t.Contains("Google 連携") && ((AppSettings)Get(d, "settings")).QuitOnClose, "guide: pages come back, settings applied");
         // Skipping keeps the defaults and is not asked again.
         File.Delete(AppSettings.PathIn(folder)); Set(d, "settings", new AppSettings());

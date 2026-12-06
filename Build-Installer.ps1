@@ -1,4 +1,4 @@
-﻿param([string] $Version = '2.4.1')
+﻿param([string] $Version = '2.4.2')
 
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,4})$') {
