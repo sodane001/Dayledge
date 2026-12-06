@@ -62,6 +62,24 @@ internal sealed class AppSettings
     /// <summary>Changes for single days: "yyyy-MM-dd|wake|07:30" ("" after the last bar for none that day).</summary>
     [DataMember(EmitDefaultValue = false)] public string[] RoutineDays;
 
+    // 2.4.2: more to choose about the looks. 0 and false keep the looks of before, so an older file changes nothing.
+    public const int ModeWindows = 0, ModeLight = 1, ModeDark = 2;
+    public static readonly double[] UiScales = { 1.0, 0.9, 1.12, 1.25 }; // Standard, smaller, larger, largest.
+    public static readonly string[] Fonts =
+    {
+        "Segoe UI, Yu Gothic UI, Meiryo", "Meiryo UI, Meiryo, Segoe UI", "BIZ UDPGothic, Yu Gothic UI, Segoe UI", "Yu Mincho, Segoe UI"
+    };
+    public static readonly double[] CardCorners = { 9, 16, 2 }, ButtonCorners = { 6, 12, 2 }; // Standard, round, square.
+    /// <summary>Light or dark: as Windows, always light or always dark.</summary>
+    [DataMember] public int AppMode;
+    [DataMember] public int UiScale;
+    [DataMember] public int FontChoice;
+    [DataMember] public int Corners;
+    /// <summary>The background and the side bar pale in the theme colour, not grey.</summary>
+    [DataMember] public bool TintedBackground;
+    /// <summary>Saturdays and Sundays in the colour of the other days.</summary>
+    [DataMember] public bool PlainWeekends;
+
     // Not used when a saved file is read, so a saved choice is kept.
     public AppSettings() { TaskbarMode = TaskbarAlways; }
 
@@ -83,6 +101,10 @@ internal sealed class AppSettings
                     if (loaded.StripInterval < 0 || loaded.StripInterval >= StripIntervals.Length) loaded.StripInterval = 0;
                     if (loaded.StripFontSize < 0 || loaded.StripFontSize >= StripFontSizes.Length) loaded.StripFontSize = 0;
                     if (Palette.Find(loaded.ThemeColor) == null) loaded.ThemeColor = null;
+                    if (loaded.AppMode < ModeWindows || loaded.AppMode > ModeDark) loaded.AppMode = ModeWindows;
+                    if (loaded.UiScale < 0 || loaded.UiScale >= UiScales.Length) loaded.UiScale = 0;
+                    if (loaded.FontChoice < 0 || loaded.FontChoice >= Fonts.Length) loaded.FontChoice = 0;
+                    if (loaded.Corners < 0 || loaded.Corners >= CardCorners.Length) loaded.Corners = 0;
                     Routine.Clean(loaded);
                     return loaded;
                 }
@@ -113,7 +135,17 @@ internal sealed class AppSettings
         if (WakeTimes != null) copy.WakeTimes = (string[])WakeTimes.Clone();
         if (SleepTimes != null) copy.SleepTimes = (string[])SleepTimes.Clone();
         if (RoutineDays != null) copy.RoutineDays = (string[])RoutineDays.Clone();
-        return copy;    }
+        return copy;
+    }
+
+    /// <summary>Everything the looks of the windows depend on, so a change of any of them draws the theme again.</summary>
+    public string LooksKey
+    {
+        get
+        {
+            return string.Join("|", ThemeColor ?? "", AppMode, UiScale, FontChoice, Corners, TintedBackground, PlainWeekends);
+        }
+    }
 }
 
 internal sealed partial class Dayledge
@@ -131,7 +163,7 @@ internal sealed partial class Dayledge
             MessageBox.Show(this, "設定を保存できませんでした。\n" + error.Message, "Dayledge", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
-        bool recolor = settings.ThemeColor != updated.ThemeColor;
+        bool recolor = settings.LooksKey != updated.LooksKey;
         settings = updated;
         if (stripTimer != null) stripTimer.Interval = TimeSpan.FromSeconds(StripSeconds);
         ApplyTaskbarMode();
@@ -174,6 +206,25 @@ internal sealed partial class Dayledge
         ColorChoices(colorRow, "テーマカラー", theme.Hue.Key, false,
             value => ChangeSettings(s => s.ThemeColor = value == Palette.DefaultKey ? null : value), new Thickness(-1, 0, 0, 0));
         looks.Children.Add(colorRow);
+        // 2.4.2: more about the looks.
+        SettingRow(looks, "明るさ", "画面を明るい色（ライト）にするか、暗い色（ダーク）にするかを選べます。「Windows に合わせる」は、Windows の「アプリ モード」の設定に合わせます。",
+            new[] { "Windows に合わせる", "ライト", "ダーク" }, settings.AppMode,
+            value => ChangeSettings(s => s.AppMode = value));
+        SettingRow(looks, "背景の色", "画面の背景と左のメニューを、テーマカラーで薄く色づけできます。",
+            new[] { "グレー", "テーマカラーで色づける" }, settings.TintedBackground ? 1 : 0,
+            value => ChangeSettings(s => s.TintedBackground = value == 1));
+        SettingRow(looks, "画面の大きさ", "文字やボタンなど、Dayledge の画面全体の大きさです（予定を編集する画面とタスクバーの表示は変わりません）。大きくすると読みやすくなり、小さくすると一度に多く表示できます。",
+            new[] { "小さめ", "標準", "大きめ", "とても大きく" }, settings.UiScale == 1 ? 0 : settings.UiScale == 0 ? 1 : settings.UiScale,
+            value => ChangeSettings(s => s.UiScale = value == 0 ? 1 : value == 1 ? 0 : value));
+        SettingRow(looks, "文字の書体", "画面の文字の書体です。「UD ゴシック」は、文字の形がはっきりして読み間違えにくい書体です。",
+            new[] { "標準（游ゴシック）", "メイリオ", "UD ゴシック", "明朝" }, settings.FontChoice,
+            value => ChangeSettings(s => s.FontChoice = value));
+        SettingRow(looks, "角の形", "カードやボタンの角の形です。",
+            new[] { "標準", "丸く", "四角" }, settings.Corners,
+            value => ChangeSettings(s => s.Corners = value));
+        SettingRow(looks, "土曜日・日曜日の色", "カレンダーやスケジュールで、土曜日を青、日曜日を赤で表示します。",
+            new[] { "色をつける", "色をつけない" }, settings.PlainWeekends ? 1 : 0,
+            value => ChangeSettings(s => s.PlainWeekends = value == 1));
 
         // Wake and sleep times for each day of the week (2.4.0); since 2.4.1 settings of their own, shown in the schedule as marks.
         var routine = SettingsGroup("起きる・寝る時刻");

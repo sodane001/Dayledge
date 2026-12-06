@@ -514,6 +514,33 @@ internal static class SyncTest
         var odd = AppSettings.Load(folder); Check(odd.ThemeColor == null && odd.StripRange == 0 && odd.StripOverlap == 0 && odd.StripInterval == 0 && odd.StripFontSize == 0, "settings: odd 2.4.0 values fixed");
         File.WriteAllText(AppSettings.PathIn(folder), "{\"TaskbarMode\":1,\"StripWidth\":2}");
         odd = AppSettings.Load(folder); Check(odd.ThemeColor == null && odd.StripRange == 0 && !odd.StripIcon && odd.StripWidth == 2, "settings: file from 2.3.3 keeps its look");
+        Check(odd.AppMode == 0 && odd.UiScale == 0 && odd.FontChoice == 0 && odd.Corners == 0 && !odd.TintedBackground && !odd.PlainWeekends, "looks: file from before 2.4.2 keeps its look");
+        File.WriteAllText(AppSettings.PathIn(folder), "{\"TaskbarMode\":1,\"AppMode\":5,\"UiScale\":9,\"FontChoice\":-1,\"Corners\":3}");
+        odd = AppSettings.Load(folder); Check(odd.AppMode == 0 && odd.UiScale == 0 && odd.FontChoice == 0 && odd.Corners == 0, "looks: odd values fixed");
+        File.Delete(AppSettings.PathIn(folder));
+
+        // 2.4.2: more about the looks.
+        Func<Brush, Color> rgb = b => ((SolidColorBrush)b).Color;
+        var before = new Theme(false); var same = new Theme(false, null, new AppSettings());
+        Check(rgb(same.Canvas) == rgb(before.Canvas) && rgb(same.Sidebar) == rgb(before.Sidebar) && rgb(same.Saturday) == rgb(before.Saturday) && same.CardCorner == 9 && same.ButtonCorner == 6,
+            "looks: default settings look as before");
+        Set(d, "settings", new AppSettings()); Set(d, "page", 5); Call(d, "RefreshTheme"); tx = Texts(d);
+        Check(tx.Contains("明るさ") && tx.Contains("背景の色") && tx.Contains("画面の大きさ") && tx.Contains("文字の書体") && tx.Contains("角の形") && tx.Contains("土曜日・日曜日の色"), "looks: 2.4.2 rows in the settings");
+        Click(d, "明るさ ダーク"); Check(AppSettings.Load(folder).AppMode == 2 && ((Theme)Get(d, "theme")).Dark, "looks: dark");
+        Click(d, "明るさ ライト"); Check(AppSettings.Load(folder).AppMode == 1 && !((Theme)Get(d, "theme")).Dark, "looks: light");
+        Click(d, "背景の色 テーマカラーで色づける"); var looked = (Theme)Get(d, "theme");
+        Check(AppSettings.Load(folder).TintedBackground && rgb(looked.Canvas) != rgb(before.Canvas) && rgb(looked.Sidebar) != rgb(before.Sidebar) && rgb(looked.Card) == rgb(before.Card), "looks: background tinted, cards stay white");
+        Click(d, "画面の大きさ とても大きく"); var zoom = ((FrameworkElement)d.Content).LayoutTransform as ScaleTransform;
+        Check(AppSettings.Load(folder).UiScale == 3 && zoom != null && zoom.ScaleX == 1.25 && zoom.ScaleY == 1.25, "looks: largest size");
+        Click(d, "文字の書体 UD ゴシック"); Check(AppSettings.Load(folder).FontChoice == 2 && d.FontFamily.Source.StartsWith("BIZ UDPGothic"), "looks: UD font " + d.FontFamily.Source);
+        Click(d, "角の形 四角"); looked = (Theme)Get(d, "theme"); Check(AppSettings.Load(folder).Corners == 2 && looked.CardCorner == 2 && looked.ButtonCorner == 2, "looks: square corners");
+        Click(d, "土曜日・日曜日の色 色をつけない"); looked = (Theme)Get(d, "theme");
+        Check(AppSettings.Load(folder).PlainWeekends && rgb(looked.Saturday) == rgb(looked.Ink) && rgb(looked.Sunday) == rgb(looked.Ink), "looks: plain weekends");
+        if (shots != null) { Click(d, "明るさ ダーク"); Click(d, "画面の大きさ 標準"); Shot5(d, shots + "\\v242-settings-looks-dark.png"); Set(d, "page", 2); Call(d, "Draw"); HostShot(d, 1100, 1000, shots + "\\v242-calendar-looks-dark.png"); Set(d, "page", 5); Call(d, "Draw"); }
+        Click(d, "画面の大きさ 小さめ"); zoom = ((FrameworkElement)d.Content).LayoutTransform as ScaleTransform; Check(AppSettings.Load(folder).UiScale == 1 && zoom != null && zoom.ScaleX == 0.9, "looks: smaller size");
+        Click(d, "明るさ Windows に合わせる"); Click(d, "背景の色 グレー"); Click(d, "画面の大きさ 標準"); Click(d, "文字の書体 標準（游ゴシック）"); Click(d, "角の形 標準"); Click(d, "土曜日・日曜日の色 色をつける");
+        saved = AppSettings.Load(folder);
+        Check(saved.LooksKey == new AppSettings().LooksKey && ((FrameworkElement)d.Content).LayoutTransform == Transform.Identity && d.FontFamily.Source == AppSettings.Fonts[0], "looks: all back to standard");
         File.Delete(AppSettings.PathIn(folder));
 
         // The tour of 2.4.0, with each page drawn.

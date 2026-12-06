@@ -121,14 +121,31 @@ internal sealed class Theme
 
     public Theme() : this((string)null) { }
 
-    public Theme(string accent) : this(Equals(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-        "AppsUseLightTheme", 1), 0), accent) { }
+    public Theme(string accent) : this(WindowsIsDark(), accent) { }
+
+    /// <summary>The theme of the settings (2.4.2): the mode chosen there, or the Windows app mode.</summary>
+    public Theme(AppSettings looks) : this(looks.AppMode == AppSettings.ModeDark
+        || looks.AppMode != AppSettings.ModeLight && WindowsIsDark(), looks.ThemeColor, looks) { }
+
+    private static bool WindowsIsDark()
+    {
+        return Equals(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            "AppsUseLightTheme", 1), 0);
+    }
+
+    /// <summary>How round cards and buttons are (2.4.2).</summary>
+    public double CardCorner = 9, ButtonCorner = 6;
 
     /// <summary>With the app mode given, so the tests can draw both modes on any PC.</summary>
-    internal Theme(bool dark, string accent = null)
+    internal Theme(bool dark, string accent = null, AppSettings looks = null)
     {
         Dark = dark;
         Hue = Palette.Theme(accent);
+        if (looks != null)
+        {
+            CardCorner = AppSettings.CardCorners[looks.Corners];
+            ButtonCorner = AppSettings.ButtonCorners[looks.Corners];
+        }
         HighContrast = SystemParameters.HighContrast;
         if (HighContrast)
         {
@@ -158,6 +175,18 @@ internal sealed class Theme
         Accent = new SolidColorBrush(color);
         AccentInk = Paint(Dark ? "#17171A" : "#FFFFFF");
         Tint = new SolidColorBrush(Blend(((SolidColorBrush)Card).Color, color, Dark ? 0.20 : 0.09));
+        if (looks == null) return;
+        if (looks.TintedBackground)
+        {
+            Canvas = new SolidColorBrush(Blend(((SolidColorBrush)Canvas).Color, color, Dark ? 0.07 : 0.06));
+            Sidebar = new SolidColorBrush(Blend(((SolidColorBrush)Sidebar).Color, color, Dark ? 0.12 : 0.11));
+            Line = new SolidColorBrush(Blend(((SolidColorBrush)Line).Color, color, Dark ? 0.10 : 0.12));
+        }
+        if (looks.PlainWeekends)
+        {
+            Saturday = Sunday = Ink;
+            SaturdayTint = SundayTint = Card;
+        }
     }
 
     /// <summary>The strong colour of an event or To Do (2.4.0): its own colour, or the theme colour.</summary>
@@ -1155,13 +1184,24 @@ internal sealed partial class Dayledge : Window
 
     private void RefreshTheme()
     {
-        theme = new Theme(settings.ThemeColor);
+        theme = new Theme(settings);
+        FontFamily = new FontFamily(AppSettings.Fonts[settings.FontChoice]);
         scrollbarStyle = ScrollbarStyle();
         Background = theme.Canvas;
         Foreground = theme.Ink;
         theme.ApplyCaption(this);
         Draw();
         if (mini != null) DrawMini();
+    }
+
+    /// <summary>Every page of the main window is drawn at the size chosen in the settings (2.4.2).</summary>
+    protected override void OnContentChanged(object oldContent, object newContent)
+    {
+        base.OnContentChanged(oldContent, newContent);
+        var view = newContent as FrameworkElement;
+        if (view == null || settings == null) return;
+        double scale = AppSettings.UiScales[settings.UiScale];
+        view.LayoutTransform = scale == 1.0 ? Transform.Identity : new ScaleTransform(scale, scale);
     }
 
     private static DateTime FirstOfMonth(DateTime date) { return new DateTime(date.Year, date.Month, 1); }
@@ -2356,7 +2396,7 @@ internal sealed partial class Dayledge : Window
     private Border Card(UIElement child, Thickness margin)
     {
         return new Border { Background = theme.Card, BorderBrush = theme.Line, BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(9), Margin = margin, Child = child };
+            CornerRadius = new CornerRadius(theme.CardCorner), Margin = margin, Child = child };
     }
 
     private Style ScrollbarStyle()
@@ -2411,7 +2451,7 @@ internal sealed partial class Dayledge : Window
             FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal
         };
         var frame = new FrameworkElementFactory(typeof(Border), "Frame");
-        frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(theme.ButtonCorner));
         frame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
         frame.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
         frame.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
